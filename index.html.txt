@@ -1,0 +1,147 @@
+<script>
+  // --- Storage helpers ---
+  const LS_KEY = "rural_portal_questions_v1";
+  const LS_ADMIN = "rural_portal_admin_logged_v1";
+
+  function loadQuestions() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); }
+    catch { return []; }
+  }
+
+  function saveQuestions(list) {
+    localStorage.setItem(LS_KEY, JSON.stringify(list));
+    updateStats();
+    renderTable();
+  }
+
+  function updateStats() {
+    const list = loadQuestions();
+    $("#statQuestions").textContent = list.length;
+    $("#statAnswered").textContent = list.filter(q=>q.status==="done").length;
+  }
+
+  function isAdmin() { return localStorage.getItem(LS_ADMIN) === "1"; }
+  function setAdmin(v) {
+    localStorage.setItem(LS_ADMIN, v ? "1" : "0");
+    renderAdminState();
+    renderTable();
+  }
+
+  function renderAdminState() {
+    const logged = isAdmin();
+    $("#adminState").textContent = "Holat: " + (logged ? "admin" : "mehmon");
+    $("#adminLogin").style.display = logged ? "none" : "";
+    $("#adminLogout").style.display = logged ? "" : "none";
+  }
+
+  // --- Questions Table ---
+  function statusLabel(s){
+    if(s==="new") return {cls:"s-new", text:"Yangi"};
+    if(s==="progress") return {cls:"s-progress", text:"Jarayonda"};
+    return {cls:"s-done", text:"Yakunlangan"};
+  }
+
+  function renderTable() {
+    const tbody = $("#qTable");
+    const list = loadQuestions();
+    const admin = isAdmin();
+    tbody.innerHTML = "";
+
+    if(list.length === 0){
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td colspan="7" class="small">Hozircha savollar yo‘q.</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    list.forEach(item=>{
+      const st = statusLabel(item.status);
+      const tr = document.createElement("tr");
+      const contact = [item.name || "—", item.phone || "—"].join("<br>");
+      const answerCell = admin
+        ? `<textarea data-act="answer" data-id="${item.id}" style="min-height:70px">${item.answer || ""}</textarea>`
+        : `<div class="small">${item.answer || "—"}</div>`;
+
+      const statusCell = admin
+        ? `<select data-act="status" data-id="${item.id}">
+            <option value="new" ${item.status==="new"?"selected":""}>Yangi</option>
+            <option value="progress" ${item.status==="progress"?"selected":""}>Jarayonda</option>
+            <option value="done" ${item.status==="done"?"selected":""}>Yakunlangan</option>
+          </select>`
+        : `<div class="status ${st.cls}"><span class="dot"></span>${st.text}</div>`;
+
+      tr.innerHTML = `
+        <td>${formatTime(item.createdAt)}</td>
+        <td>${item.topic}</td>
+        <td>${item.text}</td>
+        <td>${contact}</td>
+        <td>${statusCell}</td>
+        <td>${answerCell}</td>
+        <td>${admin ? `<button data-act="del" data-id="${item.id}" class="btn ghost" style="padding:4px 8px;font-size:11px">O‘chirish</button>` : "—"}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // Event listeners for admin actions
+    if(admin){
+      tbody.querySelectorAll("[data-act='status']").forEach(el=>{
+        el.addEventListener("change", ()=>{
+          const list = loadQuestions();
+          const q = list.find(x=>x.id===el.dataset.id);
+          if(q){ q.status = el.value; saveQuestions(list); }
+        });
+      });
+      tbody.querySelectorAll("[data-act='answer']").forEach(el=>{
+        el.addEventListener("input", ()=>{
+          const list = loadQuestions();
+          const q = list.find(x=>x.id===el.dataset.id);
+          if(q){ q.answer = el.value; saveQuestions(list); }
+        });
+      });
+      tbody.querySelectorAll("[data-act='del']").forEach(el=>{
+        el.addEventListener("click", ()=>{
+          if(confirm("Savolni o‘chirilsinmi?")){
+            let list = loadQuestions();
+            list = list.filter(x=>x.id!==el.dataset.id);
+            saveQuestions(list);
+          }
+        });
+      });
+    }
+  }
+
+  function formatTime(ts){
+    const d = new Date(ts);
+    const pad = n=> String(n).padStart(2,"0");
+    return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  // --- Navigation ---
+  function setView(view){
+    $$("[data-page]").forEach(p => p.style.display = (p.dataset.page===view ? "" : "none"));
+    $$("#nav a").forEach(a => a.classList.toggle("active", a.dataset.view===view));
+    const titles = {home:"Asosiy panel", services:"Xizmatlar", ask:"Savol yuborish", admin:"Admin panel"};
+    const descs = {
+      home:"Xizmatlarni tanlang yoki savol yuboring — hammasi bir joyda.",
+      services:"Kartani bosing — batafsil ma’lumot ochiladi.",
+      ask:"Murojaatingiz admin tomonidan ko‘rib chiqiladi.",
+      admin:"Savollarni boshqarish: ko‘rish, status, javob."
+    };
+    $("#pageTitle").textContent = titles[view]||"";
+    $("#pageDesc").textContent = descs[view]||"";
+    window.location.hash = view;
+  }
+
+  $("#nav").addEventListener("click", e=>{
+    const a = e.target.closest("a[data-view]");
+    if(!a) return;
+    e.preventDefault();
+    setView(a.dataset.view);
+  });
+
+  // --- Initial render ---
+  renderServices();
+  renderAdminState();
+  renderTable();
+  setView(window.location.hash.replace("#","")||"home");
+</script>
